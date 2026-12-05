@@ -17,10 +17,12 @@ private:
 
 class OrderBook
 {
+public:
+    class addOrder(Order::Order);
 private:
     // ticker based order book
     std::unordered_map<std::string, SymbolOrderBook> tickerBook;
 
     // based on id
     std::unordered_map<int, Order *> orderIdx;
-};
+};  
