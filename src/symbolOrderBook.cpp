@@ -51,20 +51,33 @@ bool SymbolOrderBook::isSellEmpty() const{
 
 bool SymbolOrderBook::removeOrder(Order* order){
     if(order){
-        if(order->getRemainingQty()<=0) return false;
-        if(order->getTicker()!=this->ticker) return false;
-        if(order->getStatus()!=OrderStatus::Open && order->getStatus()!=OrderStatus::PartiallyFilled) return false;
-
-        if(order->getType()==OrderType::Buy){
+        if(order-> getTicker() != this->ticker) return false;
+        if(order->getType() == OrderType::Buy){
             auto it = SymbolOrderBook::buyBook.find(order->getPrice());
-            it->second.pop(order);
+            if(it!=SymbolOrderBook::buyBook.end()){
+                auto bIt = std::find(it->second.begin(), it->second.end(), order);
+                if(bIt == it->second.end()) return false;
+                it->second.erase(bIt);
+                if(it->second.empty()){
+                    buyBook.erase(it);
+                }
+                return true;
+            }
+            return false;
         }
-        else{
+        if(order->getType() == OrderType::Sell){
             auto it = SymbolOrderBook::sellBook.find(order->getPrice());
-            it->second.find(order->getId());
+            if(it!=SymbolOrderBook::sellBook.end()){
+                auto sIt = std::find(it->second.begin(), it->second.end(), order);
+                if(sIt == it->second.end()) return false;
+                it->second.erase(sIt);
+                if(it->second.empty()){
+                    sellBook.erase(it);
+                }
+                return true;
+            }
+            return false;
         }
-
-        return false;
     }
     return false;
 }
