@@ -1,27 +1,25 @@
+#pragma once
 #include <string>
 #include <unordered_map>
 #include <map>
 #include <deque>
-#pragma once
+#include <memory>
 #include "order.h"
-
-class SymbolOrderBook
-{
-private:
-    // buy order book
-    std::map<int, std::deque<Order *>, std::greater<int>> buyBook;
-
-    // sell order book
-    std::map<int, std::deque<Order *>> sellBook;
-};
+#include "symbolOrderBook.h"
 
 class OrderBook
 {
 public:
-    class addOrder(Order::Order);
+    bool addOrder(std::unique_ptr<Order> order);
+    bool removeOrder(int orderId);
+    Order* getOrder(int orderId) const;
+    Order* getBestBuy(const std::string& ticker) const;
+    Order* getBestSell(const std::string& ticker) const;
+    bool hasSymbol(const std::string& ticker) const;
 private:
     // ticker based order book
-    std::unordered_map<std::string, SymbolOrderBook> tickerBook;
+    std::unordered_map<std::string, SymbolOrderBook> symbolBooks;
+    std::unordered_map<int, std::unique_ptr<Order>> ownedOrders;
 
     // based on id
     std::unordered_map<int, Order *> orderIdx;
