@@ -5,24 +5,33 @@
 #include <memory>
 using namespace std;
 
+bool OrderBook::addToBook(int orderId){
+    auto it = orderIdx.find(orderId);
+    if(it == orderIdx.end()) return false;
 
-bool OrderBook::addOrder(std::unique_ptr<Order> order){
+    std::string ticker = it->second->getTicker();
+
+    if(activeOrder.find(orderId)!=activeOrder.end()) return false;
+
+    Order* rawOrder = it->second;
+    auto [symbolIt, inserted] = symbolBooks.try_emplace(ticker, ticker);
+
+    if(symbolIt->second.addOrder(rawOrder)){
+        activeOrder.insert(orderId);
+        return true;
+    }
+
+    return false;
+}
+
+bool OrderBook::storeOrder(std::unique_ptr<Order> order){
     if(!order) return false;
     int orderId = order->getId();
-    std::string ticker = order->getTicker();
-
-
     auto it = orderIdx.find(orderId);
 
     if(it!=orderIdx.end()) return false;
 
-    auto [symbolIt, inserted] = symbolBooks.try_emplace(ticker, ticker);
     Order* rawOrder = order.get();
-
-    bool added = symbolIt->second.addOrder(rawOrder);
-
-    if(!added) return false;
-
     ownedOrders[orderId] = std::move(order);
     orderIdx[orderId] = rawOrder;
 
@@ -57,21 +66,27 @@ Order* OrderBook::getBestSell(const std::string& ticker) const{
     return it->second.getBestSell();
 }
 
+bool OrderBook::removeFromBook(int orderId){
+    auto it = orderIdx.find(orderId);
+    if(it==orderIdx.end()) return false;
+
+    if(activeOrder.find(it->second->getId())==activeOrder.end()) return false;
+    std::string ticker = it->second->getTicker();
+    auto symbolIt = OrderBook::symbolBooks.find(ticker);
+    if(symbolIt==symbolBooks.end()) return false;
+    symbolIt->second.removeOrder(it->second);
+    activeOrder.erase(orderId);
+
+    return true;
+}
+
 bool OrderBook::removeOrder(int orderId){
     auto it = ownedOrders.find(orderId);
     if(it==ownedOrders.end()) return false;
 
-    auto order = orderIdx.find(it->first);
-    if(order==orderIdx.end()) return false;
-
-    string ticker = order->second->getTicker();
-    auto symbol = symbolBooks.find(ticker);
-    if(symbol == symbolBooks.end()) return false;
-
-    bool removed = symbol->second.removeOrder(order->second);
-
-    if(!removed) return false;
-
+    if(activeOrder.find(orderId)!=activeOrder.end()){
+        if(!removeFromBook(orderId)) return false;
+    }
     orderIdx.erase(orderId);
     ownedOrders.erase(orderId);
 

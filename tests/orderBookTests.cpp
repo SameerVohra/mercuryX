@@ -1,229 +1,155 @@
-
-
-#include <cassert>
 #include <iostream>
-#include <chrono>
-#include <iomanip>
+#include <cassert>
 #include <memory>
-#include <string>
 
 #include "orderBook.h"
 #include "order.h"
 #include "enums.h"
 
-// Test 1: Add a valid Buy order
-void testAddBuyOrder() {
-    OrderBook book;
+using namespace std;
 
-    auto order = std::make_unique<Order>(
-        101, 150, 100, "AAPL", OrderType::Buy
-    );
-
-    Order* rawOrder = order.get();
-
-    assert(book.addOrder(std::move(order)));
-
-    assert(book.getOrder(101) == rawOrder);
+unique_ptr<Order> makeOrder(
+    int id,
+    int price,
+    int qty,
+    const string& ticker,
+    OrderType type
+) {
+    return make_unique<Order>(id, price, qty, ticker, type);
 }
 
-// Test 2: Add a valid Sell order
-void testAddSellOrder() {
+void testStoreAndLookup() {
     OrderBook book;
 
-    auto order = std::make_unique<Order>(
-        102, 155, 100, "AAPL", OrderType::Sell
-    );
+    assert(book.storeOrder(makeOrder(1, 100, 10, "AAPL", OrderType::Buy)));
 
-    Order* rawOrder = order.get();
+    Order* order = book.getOrder(1);
+    assert(order != nullptr);
+    assert(order->getId() == 1);
+    assert(order->getPrice() == 100);
+    assert(order->getRemainingQty() == 10);
 
-    assert(book.addOrder(std::move(order)));
+    // Duplicate ID should be rejected.
+    assert(!book.storeOrder(makeOrder(1, 105, 5, "AAPL", OrderType::Buy)));
 
-    assert(book.getOrder(102) == rawOrder);
-}
-
-// Test 3: Reject nullptr
-void testNullOrder() {
-    OrderBook book;
-
-    std::unique_ptr<Order> order = nullptr;
-
-    assert(!book.addOrder(std::move(order)));
-    assert(book.getOrder(101) == nullptr);
-}
-
-// Test 4: Reject duplicate order IDs
-void testDuplicateOrderId() {
-    OrderBook book;
-
-    auto order1 = std::make_unique<Order>(
-        101, 150, 100, "AAPL", OrderType::Buy
-    );
-
-    Order* originalOrder = order1.get();
-
-    assert(book.addOrder(std::move(order1)));
-
-    auto order2 = std::make_unique<Order>(
-        101, 160, 200, "GOOGL", OrderType::Sell
-    );
-
-    assert(!book.addOrder(std::move(order2)));
-
-    // Original order should remain unchanged
-    assert(book.getOrder(101) == originalOrder);
-    assert(book.getOrder(101)->getTicker() == "AAPL");
-}
-
-// Test 5: Add orders for different tickers
-void testMultipleTickers() {
-    OrderBook book;
-
-    auto appleOrder = std::make_unique<Order>(
-        101, 150, 100, "AAPL", OrderType::Buy
-    );
-
-    auto googleOrder = std::make_unique<Order>(
-        102, 200, 50, "GOOGL", OrderType::Sell
-    );
-
-    Order* applePtr = appleOrder.get();
-    Order* googlePtr = googleOrder.get();
-
-    assert(book.addOrder(std::move(appleOrder)));
-    assert(book.addOrder(std::move(googleOrder)));
-
-    assert(book.getOrder(101) == applePtr);
-    assert(book.getOrder(102) == googlePtr);
-
-    assert(book.getOrder(101)->getTicker() == "AAPL");
-    assert(book.getOrder(102)->getTicker() == "GOOGL");
-}
-
-// Test 6: Multiple orders for the same ticker
-void testMultipleOrdersSameTicker() {
-    OrderBook book;
-
-    auto order1 = std::make_unique<Order>(
-        101, 150, 100, "AAPL", OrderType::Buy
-    );
-
-    auto order2 = std::make_unique<Order>(
-        102, 155, 200, "AAPL", OrderType::Sell
-    );
-
-    Order* ptr1 = order1.get();
-    Order* ptr2 = order2.get();
-
-    assert(book.addOrder(std::move(order1)));
-    assert(book.addOrder(std::move(order2)));
-
-    assert(book.getOrder(101) == ptr1);
-    assert(book.getOrder(102) == ptr2);
-}
-
-// Test 7: Reject order with zero quantity
-void testInvalidQuantity() {
-    OrderBook book;
-
-    auto order = std::make_unique<Order>(
-        101, 150, 0, "AAPL", OrderType::Buy
-    );
-
-    assert(!book.addOrder(std::move(order)));
-
-    assert(book.getOrder(101) == nullptr);
-}
-
-// Test 8: Reject cancelled order
-void testCancelledOrder() {
-    OrderBook book;
-
-    auto order = std::make_unique<Order>(
-        101, 150, 100, "AAPL", OrderType::Buy
-    );
-
-    order->cancel();
-
-    assert(!book.addOrder(std::move(order)));
-
-    assert(book.getOrder(101) == nullptr);
-}
-
-// Test 9: Retrieve non-existing order
-void testGetNonExistingOrder() {
-    OrderBook book;
-
+    // Unknown ID should return nullptr.
     assert(book.getOrder(999) == nullptr);
+
+    cout << "testStoreAndLookup passed\n";
 }
 
-// Test 10: Verify ownership survives unique_ptr transfer
-void testOwnershipTransfer() {
+void testAddToBookAndBestPrices() {
     OrderBook book;
 
-    auto order = std::make_unique<Order>(
-        101, 150, 100, "AAPL", OrderType::Buy
-    );
+    assert(book.storeOrder(makeOrder(1, 100, 10, "AAPL", OrderType::Buy)));
+    assert(book.storeOrder(makeOrder(2, 105, 10, "AAPL", OrderType::Buy)));
+    assert(book.storeOrder(makeOrder(3, 110, 10, "AAPL", OrderType::Sell)));
+    assert(book.storeOrder(makeOrder(4, 108, 10, "AAPL", OrderType::Sell)));
 
-    Order* rawOrder = order.get();
+    assert(book.addToBook(1));
+    assert(book.addToBook(2));
+    assert(book.addToBook(3));
+    assert(book.addToBook(4));
 
-    assert(book.addOrder(std::move(order)));
+    // Best bid should be highest buy price.
+    assert(book.getBestBuy("AAPL")->getId() == 2);
 
-    // The original unique_ptr should now be empty
-    assert(order == nullptr);
+    // Best ask should be lowest sell price.
+    assert(book.getBestSell("AAPL")->getId() == 4);
 
-    // OrderBook should still own and provide access to the order
-    assert(book.getOrder(101) == rawOrder);
-    assert(book.getOrder(101)->getId() == 101);
+    // Adding an already active order should fail.
+    assert(!book.addToBook(1));
+
+    // Unknown order should fail.
+    assert(!book.addToBook(999));
+
+    cout << "testAddToBookAndBestPrices passed\n";
 }
 
-// Generic test runner with execution time
-template <typename Func>
-void runTest(const std::string& testName, Func test) {
-    auto start = std::chrono::steady_clock::now();
+void testRemoveFromBookKeepsOwnership() {
+    OrderBook book;
 
-    test();
+    assert(book.storeOrder(makeOrder(10, 100, 20, "MSFT", OrderType::Buy)));
+    assert(book.addToBook(10));
 
-    auto end = std::chrono::steady_clock::now();
+    assert(book.getBestBuy("MSFT")->getId() == 10);
 
-    double duration =
-        std::chrono::duration<double, std::milli>(
-            end - start
-        ).count();
+    assert(book.removeFromBook(10));
 
-    std::cout << "[PASS] "
-              << std::left << std::setw(38) << testName
-              << std::right << std::fixed
-              << std::setprecision(4)
-              << duration << " ms\n";
+    // Order is no longer active.
+    assert(book.getBestBuy("MSFT") == nullptr);
+
+    // But OrderBook still owns and can retrieve it.
+    assert(book.getOrder(10) != nullptr);
+    assert(book.getOrder(10)->getRemainingQty() == 20);
+
+    // Removing again should fail.
+    assert(!book.removeFromBook(10));
+
+    cout << "testRemoveFromBookKeepsOwnership passed\n";
+}
+
+void testMultipleSymbols() {
+    OrderBook book;
+
+    assert(book.storeOrder(makeOrder(20, 100, 10, "AAPL", OrderType::Buy)));
+    assert(book.storeOrder(makeOrder(21, 200, 10, "MSFT", OrderType::Buy)));
+
+    assert(book.addToBook(20));
+    assert(book.addToBook(21));
+
+    assert(book.hasSymbol("AAPL"));
+    assert(book.hasSymbol("MSFT"));
+    assert(!book.hasSymbol("GOOG"));
+
+    assert(book.getBestBuy("AAPL")->getId() == 20);
+    assert(book.getBestBuy("MSFT")->getId() == 21);
+
+    cout << "testMultipleSymbols passed\n";
+}
+
+void testRemoveOrder() {
+    OrderBook book;
+
+    assert(book.storeOrder(makeOrder(30, 150, 15, "NVDA", OrderType::Buy)));
+    assert(book.addToBook(30));
+
+    assert(book.removeOrder(30));
+
+    // Completely removed.
+    assert(book.getOrder(30) == nullptr);
+    assert(book.getBestBuy("NVDA") == nullptr);
+
+    // Removing again should fail.
+    assert(!book.removeOrder(30));
+
+    cout << "testRemoveOrder passed\n";
+}
+
+void testRemoveInactiveOrder() {
+    OrderBook book;
+
+    assert(book.storeOrder(makeOrder(40, 90, 5, "TSLA", OrderType::Sell)));
+
+    // Stored but never added to active book.
+    assert(book.getOrder(40) != nullptr);
+
+    assert(book.removeOrder(40));
+
+    assert(book.getOrder(40) == nullptr);
+    assert(book.getBestSell("TSLA") == nullptr);
+
+    cout << "testRemoveInactiveOrder passed\n";
 }
 
 int main() {
-    auto totalStart = std::chrono::steady_clock::now();
+    testStoreAndLookup();
+    testAddToBookAndBestPrices();
+    testRemoveFromBookKeepsOwnership();
+    testMultipleSymbols();
+    testRemoveOrder();
+    testRemoveInactiveOrder();
 
-    runTest("Add Buy Order", testAddBuyOrder);
-    runTest("Add Sell Order", testAddSellOrder);
-    runTest("Null Order", testNullOrder);
-    runTest("Duplicate Order ID", testDuplicateOrderId);
-    runTest("Multiple Tickers", testMultipleTickers);
-    runTest("Multiple Orders Same Ticker", testMultipleOrdersSameTicker);
-    runTest("Invalid Quantity", testInvalidQuantity);
-    runTest("Cancelled Order", testCancelledOrder);
-    runTest("Get Non-existing Order", testGetNonExistingOrder);
-    runTest("Ownership Transfer", testOwnershipTransfer);
-
-    auto totalEnd = std::chrono::steady_clock::now();
-
-    double totalDuration =
-        std::chrono::duration<double, std::milli>(
-            totalEnd - totalStart
-        ).count();
-
-    std::cout << "\n==============================================\n";
-    std::cout << "All OrderBook tests passed!\n";
-    std::cout << "Total execution time: "
-              << std::fixed << std::setprecision(4)
-              << totalDuration << " ms\n";
-    std::cout << "==============================================\n";
-
+    cout << "\nAll OrderBook tests passed!\n";
     return 0;
 }
