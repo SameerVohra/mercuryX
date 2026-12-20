@@ -35,3 +35,18 @@ add_test(NAME order_book_tests COMMAND order_book_tests)
 add_executable(matching_engine_tests tests/matchingEngineTests.cpp)
 target_link_libraries(matching_engine_tests PRIVATE mercuryx_core)
 add_test(NAME matching_engine_tests COMMAND matching_engine_tests)
+
+add_executable(exchange_integration_tests
+    tests/exchangeIntegrationTests.cpp
+)
+
+target_link_libraries(exchange_integration_tests
+    PRIVATE mercuryx_core
+)
+
+add_test(
+    NAME exchange_integration_tests
+    COMMAND exchange_integration_tests
+)
+add_executable(mercuryx src/main.cpp)
+target_link_libraries(mercuryx PRIVATE mercuryx_core)
